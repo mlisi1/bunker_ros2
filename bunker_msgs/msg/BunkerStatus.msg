@@ -18,7 +18,8 @@ uint8 control_mode
 uint16 error_code
 float64 battery_voltage
 
-# motor state
+# motor state: the drivers that have reported, in motor_id order (see BunkerActuatorState.motor_id);
+# all zeros until the first driver frame
 BunkerActuatorState[2] actuator_states
 
 # bool light_control_enabled

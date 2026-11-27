@@ -23,10 +23,10 @@ def generate_launch_description():
                                            description='Odometry topic name')
     is_bunker_mini_arg = DeclareLaunchArgument('is_bunker_mini', default_value='false',
                                           description='Scout mini model')
-    simulated_robot_arg = DeclareLaunchArgument('simulated_robot', default_value='false',
-                                                   description='Whether running with simulator')
-    sim_control_rate_arg = DeclareLaunchArgument('control_rate', default_value='50',
-                                                 description='Simulation control loop update rate')
+    publish_tf_arg = DeclareLaunchArgument('publish_tf', default_value='false',
+                                           description='Broadcast odom_frame -> base_frame TF from the track odometry')
+    control_rate_arg = DeclareLaunchArgument('control_rate', default_value='50',
+                                             description='Publish rate [Hz]')
     
     bunker_base_node = launch_ros.actions.Node(
         package='bunker_base',
@@ -40,7 +40,7 @@ def generate_launch_description():
                 'base_frame': launch.substitutions.LaunchConfiguration('base_frame'),
                 'odom_topic_name': launch.substitutions.LaunchConfiguration('odom_topic_name'),
                 'is_bunker_mini': launch.substitutions.LaunchConfiguration('is_bunker_mini'),
-                'simulated_robot': launch.substitutions.LaunchConfiguration('simulated_robot'),
+                'publish_tf': launch.substitutions.LaunchConfiguration('publish_tf'),
                 'control_rate': launch.substitutions.LaunchConfiguration('control_rate'),
         }])
 
@@ -51,7 +51,7 @@ def generate_launch_description():
         base_link_frame_arg,
         odom_topic_arg,
         is_bunker_mini_arg,
-        simulated_robot_arg,
-        sim_control_rate_arg,
+        publish_tf_arg,
+        control_rate_arg,
         bunker_base_node
     ])

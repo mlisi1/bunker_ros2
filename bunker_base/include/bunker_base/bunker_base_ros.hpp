@@ -10,42 +10,38 @@
 #ifndef BUNKER_BASE_ROS_HPP
 #define BUNKER_BASE_ROS_HPP
 
-#include <atomic>
 #include <memory>
 
 #include <rclcpp/rclcpp.hpp>
 
 #include "ugv_sdk/mobile_robot/bunker_robot.hpp"
+#include "bunker_base/bunker_messenger.hpp"
 
 namespace westonrobot {
 class BunkerBaseRos : public rclcpp::Node {
  public:
   BunkerBaseRos(std::string node_name);
 
+  // detects the CAN protocol, connects, enables commanded mode and starts the publish timer;
+  // false if any of it fails. Then spin the node.
   bool Initialize();
-  void Run();
-  void Stop();
 
  private:
   std::string port_name_;
   std::string odom_frame_;
   std::string base_frame_;
   std::string odom_topic_name_;
-
+  bool publish_tf_ = false;
   bool is_bunker_mini_ = false;
-  // bool is_omni_wheel_ = false;
-
-  bool simulated_robot_ = false;
-  int sim_control_rate_ = 50;
-
+  int control_rate_ = 50;
+  OdomCovariance odom_cov_;
 
   std::shared_ptr<BunkerRobot> robot_;
-  // std::shared_ptr<BunkerMiniOmniRobot> omni_robot_;
-
-  std::atomic<bool> keep_running_;
+  std::unique_ptr<BunkerMessenger<BunkerRobot>> messenger_;
+  rclcpp::TimerBase::SharedPtr timer_;
 
   void LoadParameters();
 };
 }  // namespace westonrobot
 
-#endif /* SCOUT_BASE_ROS_HPP */
+#endif /* BUNKER_BASE_ROS_HPP */
