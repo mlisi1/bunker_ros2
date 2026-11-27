@@ -7,6 +7,24 @@ This repository contains minimal packages to control the bunker robot using ROS.
 * bunker_base: a ROS wrapper around [ugv_sdk](https://github.com/westonrobot/ugv_sdk) to monitor and control the bunker robot
 * bunker_msgs: bunker related message definitions
 
+## This fork (mlisi1/bunker_ros2, branch `dev`)
+
+Needs [mlisi1/ugv_sdk](https://github.com/mlisi1/ugv_sdk) branch `dev` (the actuator slots and the motion state stamp).
+Changes from upstream `jazzy`:
+
+- `/bunker_status`: both drivers. The Bunker Pro's drivers report on CAN 0x252/0x253 (`motor_id` 1 and 2); upstream
+  showed only one. `actuator_states[i].motor_id` says which driver a slot holds.
+- `publish_tf` (default **false**): the `odom_frame -> base_frame` TF from the track odometry. Off because on a robot
+  with a localization stack the EKF owns that transform.
+- `/odom`: covariance (pose growing with distance driven and angle turned, fixed twist; `odom_cov.linear_vel_var`,
+  `odom_cov.angular_vel_var`, `odom_cov.pos_drift_per_m`, `odom_cov.yaw_drift_per_rad`), stamped with the CAN frame's
+  arrival time, integrated once per motion frame.
+- `/bunker_rc_state` (`bunker_msgs/BunkerRCState`, now with a header): RC switches, sticks, knob `var_a`.
+- A timer at `control_rate` (default 50 Hz) + `rclcpp::spin`: Ctrl-C stops the node. `simulated_robot` removed.
+
+Parameters: `port_name` (can0), `odom_frame` (odom), `base_frame` (base_link), `odom_topic_name` (odom), `publish_tf`
+(false), `control_rate` (50), `is_bunker_mini` (false), `odom_cov.*`.
+
 ## Supported Hardware
 
 * Bunker
@@ -23,8 +41,8 @@ This repository contains minimal packages to control the bunker robot using ROS.
     ```
     $ mkdir -p ~/ros2_ws/src
     $ cd ~/ros2_ws/src
-    $ git clone https://github.com/agilexrobotics/ugv_sdk.git
-    $ git clone https://github.com/agilexrobotics/bunker_ros2.git
+    $ git clone -b dev https://github.com/mlisi1/ugv_sdk.git
+    $ git clone -b dev https://github.com/mlisi1/bunker_ros2.git
     $ cd ..
     $ colcon build
     ```
