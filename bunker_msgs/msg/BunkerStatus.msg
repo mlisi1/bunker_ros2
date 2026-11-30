@@ -33,11 +33,14 @@ uint8 control_mode
 uint16 error_code
 float64 battery_voltage
 
-# command gate (bunker_base): rc_connected = system and RC frames fresh and ERROR_RC_SIGNAL_LOSS clear;
-# commands_enabled = /cmd_vel is forwarded to the base (always, unless safe_mode is on and the RC is off)
+# command gate (bunker_base safe_mode): the base doesn't report the RC link, so the RC counts as live
+# (rc_confirmed) only after its reading changed (switch flicked, stick moved) with the status/RC frames fresh
+# and ERROR_RC_SIGNAL_LOSS clear; stale frames or that (latched) bit reset it. commands_enabled = /cmd_vel is
+# forwarded (always without safe_mode). command_gate = the reason, e.g. "blocked: waiting for the RC, ..."
 bool safe_mode
-bool rc_connected
+bool rc_confirmed
 bool commands_enabled
+string command_gate
 
 # motor state: the drivers that have reported, in motor_id order (see BunkerActuatorState.motor_id);
 # all zeros until the first driver frame (CAN 0x251-0x258 / 0x261-0x268)

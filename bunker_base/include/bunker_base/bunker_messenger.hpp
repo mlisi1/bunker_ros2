@@ -51,8 +51,9 @@ class BunkerMessenger {
   void SetOdometryTopicName(std::string name) { odom_topic_name_ = name; }
   void SetPublishTf(bool publish_tf) { publish_tf_ = publish_tf; }
   void SetOdomCovariance(const OdomCovariance &cov) { cov_ = cov; }
-  // Safe mode: /cmd_vel reaches the base only while the RC transmitter is connected. Without it the base
-  // accepts CAN commands with the RC off; with the RC on, its SWB switch decides who drives.
+  // Safe mode: /cmd_vel reaches the base only once the RC transmitter has proven to be live (see
+  // UpdateCommandGate). Without it the base accepts CAN commands with the RC off; with the RC on, its SWB
+  // switch decides who drives.
   void SetSafeMode(bool safe_mode) {
     safe_mode_ = safe_mode;
     commands_enabled_ = !safe_mode;
@@ -94,8 +95,9 @@ class BunkerMessenger {
 
     UpdateCommandGate(state);
     status_msg.safe_mode = safe_mode_;
-    status_msg.rc_connected = rc_connected_;
+    status_msg.rc_confirmed = rc_confirmed_;
     status_msg.commands_enabled = commands_enabled_;
+    status_msg.command_gate = gate_reason_;
 
     // per-track odometers: the base reports mm
     status_msg.left_odometer = state.odometry.left_wheel / 1000.0;
@@ -172,10 +174,13 @@ class BunkerMessenger {
 
   // command gate
   bool safe_mode_ = false;
-  bool rc_connected_ = false;
+  bool rc_confirmed_ = false;
   bool commands_enabled_ = true;
-  bool gate_logged_ = false;
-  // a system (5 Hz) or RC (50 Hz) frame older than this counts as lost: then the RC is not connected
+  std::string gate_reason_;
+  bool have_rc_baseline_ = false;
+  RcStateMessage rc_baseline_{};
+  SdkTimePoint last_rc_stamp_{};
+  // a system (5 Hz) or RC (50 Hz) frame older than this counts as lost
   static constexpr double kFrameTimeoutS = 0.5;
 
   rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr odom_pub_;
@@ -205,24 +210,58 @@ class BunkerMessenger {
            std::chrono::duration<double>(SdkClock::now() - tp).count() < kFrameTimeoutS;
   }
 
-  // rc_connected_: system and RC frames fresh and the base doesn't report RC signal loss.
-  // commands_enabled_: always outside safe mode; in safe mode only with the RC connected. On the switch to
-  // blocked a zero command is sent once, so a base that was moving on /cmd_vel stops.
+  static bool SameRc(const RcStateMessage &a, const RcStateMessage &b) {
+    return a.swa == b.swa && a.swb == b.swb && a.swc == b.swc && a.swd == b.swd &&
+           a.stick_right_v == b.stick_right_v && a.stick_right_h == b.stick_right_h &&
+           a.stick_left_v == b.stick_left_v && a.stick_left_h == b.stick_left_h && a.var_a == b.var_a;
+  }
+
+  // The base doesn't report the RC link on CAN (measured on the Bunker Pro, 2026-11-30): with the
+  // transmitter off it sends the RC frame anyway (all switches up, sticks centred, counter running) and no
+  // error; when the link drops it latches error 0x0004 (RC signal loss) and freezes the last RC values, and
+  // the bit stays set after the RC is back. So the RC counts as live (rc_confirmed_) only after its reading
+  // CHANGES (a switch flicked, a stick moved) while the system and RC frames are fresh and 0x0004 is clear:
+  // a transmitter that is off, or a frozen frame, never changes. Stale frames or 0x0004 drop the
+  // confirmation, and it needs a new change after that.
+  // commands_enabled_: always outside safe mode, otherwise rc_confirmed_. On the switch to blocked a zero
+  // command is sent once, so a base that was moving on /cmd_vel stops.
   template <typename StateT>
   void UpdateCommandGate(const StateT &state) {
-    rc_connected_ = Fresh(state.system_state_stamp) && Fresh(state.rc_state_stamp) &&
-                    !(state.system_state.error_code & SYSTEM_ERROR_RC_SIGNAL_LOSS_MASK);
-    const bool enabled = !safe_mode_ || rc_connected_;
-    if (enabled == commands_enabled_ && gate_logged_) return;
+    std::string reason;
+    const bool fresh = Fresh(state.system_state_stamp) && Fresh(state.rc_state_stamp);
+    const bool rc_lost = state.system_state.error_code & SYSTEM_ERROR_RC_SIGNAL_LOSS_MASK;
+    if (!fresh) {
+      rc_confirmed_ = false;
+      have_rc_baseline_ = false;
+      reason = "blocked: no status/RC frames from the base";
+    } else if (rc_lost) {
+      rc_confirmed_ = false;
+      have_rc_baseline_ = false;
+      reason = "blocked: the base reports RC signal lost (error 0x0004, latched: clear it on the base)";
+    } else {
+      if (state.rc_state_stamp != last_rc_stamp_) {  // a new RC frame
+        last_rc_stamp_ = state.rc_state_stamp;
+        if (!have_rc_baseline_) {
+          rc_baseline_ = state.rc_state;
+          have_rc_baseline_ = true;
+        } else if (!SameRc(rc_baseline_, state.rc_state)) {
+          rc_confirmed_ = true;
+        }
+      }
+      reason = rc_confirmed_ ? "enabled: RC confirmed"
+                             : "blocked: waiting for the RC, flick SWB to RC and back (or move a stick)";
+    }
+    const bool enabled = !safe_mode_ || rc_confirmed_;
+    if (!safe_mode_) reason = "enabled: safe mode off";
+
     if (!enabled && commands_enabled_) bunker_->SetMotionCommand(0.0, 0.0);
     commands_enabled_ = enabled;
-    gate_logged_ = true;
-    if (!safe_mode_) {
-      RCLCPP_INFO(node_->get_logger(), "Safe mode off: /cmd_vel always forwarded to the base");
-    } else if (enabled) {
-      RCLCPP_INFO(node_->get_logger(), "Safe mode: RC connected, /cmd_vel enabled");
+    if (reason == gate_reason_) return;
+    gate_reason_ = reason;
+    if (enabled) {
+      RCLCPP_INFO(node_->get_logger(), "Safe mode: /cmd_vel %s", reason.c_str());
     } else {
-      RCLCPP_WARN(node_->get_logger(), "Safe mode: RC not connected, /cmd_vel blocked");
+      RCLCPP_WARN(node_->get_logger(), "Safe mode: /cmd_vel %s", reason.c_str());
     }
   }
 
@@ -230,7 +269,7 @@ class BunkerMessenger {
     UpdateCommandGate(bunker_->GetRobotState());
     if (!commands_enabled_) {
       RCLCPP_WARN_THROTTLE(node_->get_logger(), *node_->get_clock(), 5000,
-                           "Safe mode: /cmd_vel ignored, the RC is not connected");
+                           "Safe mode: /cmd_vel ignored (%s)", gate_reason_.c_str());
       return;
     }
     bunker_->SetMotionCommand(msg->linear.x, msg->angular.z);
