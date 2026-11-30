@@ -29,6 +29,9 @@ Changes from upstream `jazzy`:
   frames are fresh and 0x0004 is clear. Stale frames or 0x0004 reset that; then one zero command is sent and
   `/cmd_vel` is ignored until a new change. `command_gate` in `/bunker_status` says why it is blocked. With the RC
   on, the base's SWB switch still decides who drives.
+  **Limit:** with SWB in CAN the base ignores the RC, so turning the transmitter off then sets no error and leaves
+  the RC frame unchanged: that is not detected and `/cmd_vel` stays enabled. Safe mode catches an RC that was never
+  turned on and an RC lost while SWB is in RC.
 - A timer at `control_rate` (default 50 Hz) + `rclcpp::spin`: Ctrl-C stops the node. `simulated_robot` removed.
 
 Parameters: `port_name` (can0), `odom_frame` (odom), `base_frame` (base_link), `odom_topic_name` (odom), `publish_tf`

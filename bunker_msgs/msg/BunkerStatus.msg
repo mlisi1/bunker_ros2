@@ -36,7 +36,8 @@ float64 battery_voltage
 # command gate (bunker_base safe_mode): the base doesn't report the RC link, so the RC counts as live
 # (rc_confirmed) only after its reading changed (switch flicked, stick moved) with the status/RC frames fresh
 # and ERROR_RC_SIGNAL_LOSS clear; stale frames or that (latched) bit reset it. commands_enabled = /cmd_vel is
-# forwarded (always without safe_mode). command_gate = the reason, e.g. "blocked: waiting for the RC, ..."
+# forwarded (always without safe_mode). command_gate = the reason, e.g. "blocked: waiting for the RC, ...".
+# Limit: an RC turned off while SWB is in CAN is not detected (the base reports nothing), commands stay enabled.
 bool safe_mode
 bool rc_confirmed
 bool commands_enabled

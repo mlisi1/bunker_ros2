@@ -223,6 +223,9 @@ class BunkerMessenger {
   // CHANGES (a switch flicked, a stick moved) while the system and RC frames are fresh and 0x0004 is clear:
   // a transmitter that is off, or a frozen frame, never changes. Stale frames or 0x0004 drop the
   // confirmation, and it needs a new change after that.
+  // LIMIT: with SWB in CAN the base ignores the RC: turning the transmitter off then sets no error and the RC
+  // frame just keeps its last values, so that case can't be detected and /cmd_vel stays enabled (checked on
+  // the robot 2026-11-30). Caught: an RC never turned on, an RC lost while SWB is in RC.
   // commands_enabled_: always outside safe mode, otherwise rc_confirmed_. On the switch to blocked a zero
   // command is sent once, so a base that was moving on /cmd_vel stops.
   template <typename StateT>
