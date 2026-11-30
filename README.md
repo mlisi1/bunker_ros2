@@ -20,10 +20,16 @@ Changes from upstream `jazzy`:
   `odom_cov.angular_vel_var`, `odom_cov.pos_drift_per_m`, `odom_cov.yaw_drift_per_rad`), stamped with the CAN frame's
   arrival time, integrated once per motion frame.
 - `/bunker_rc_state` (`bunker_msgs/BunkerRCState`, now with a header): RC switches, sticks, knob `var_a`.
+- `/bunker_status` also carries the per-track odometers (CAN 0x311, metres since power-on), the light state (0x231),
+  the `control_mode`/`error_code` constants, and the command gate (`safe_mode`, `rc_connected`, `commands_enabled`).
+- `safe_mode` (default false): `/cmd_vel` reaches the base only while the RC transmitter is connected (system and RC
+  frames fresh within 0.5 s, `error_code` RC-signal-loss bit clear). Without it the base accepts CAN commands with the
+  RC off. When the RC drops, one zero command is sent and `/cmd_vel` is ignored until it is back. With the RC on, the
+  base's SWB switch still decides who drives.
 - A timer at `control_rate` (default 50 Hz) + `rclcpp::spin`: Ctrl-C stops the node. `simulated_robot` removed.
 
 Parameters: `port_name` (can0), `odom_frame` (odom), `base_frame` (base_link), `odom_topic_name` (odom), `publish_tf`
-(false), `control_rate` (50), `is_bunker_mini` (false), `odom_cov.*`.
+(false), `safe_mode` (false), `control_rate` (50), `is_bunker_mini` (false), `odom_cov.*`.
 
 ## Supported Hardware
 

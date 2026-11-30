@@ -25,6 +25,8 @@ def generate_launch_description():
                                           description='Scout mini model')
     publish_tf_arg = DeclareLaunchArgument('publish_tf', default_value='false',
                                            description='Broadcast odom_frame -> base_frame TF from the track odometry')
+    safe_mode_arg = DeclareLaunchArgument('safe_mode', default_value='false',
+                                          description='Forward /cmd_vel only while the RC transmitter is connected')
     control_rate_arg = DeclareLaunchArgument('control_rate', default_value='50',
                                              description='Publish rate [Hz]')
     
@@ -41,6 +43,7 @@ def generate_launch_description():
                 'odom_topic_name': launch.substitutions.LaunchConfiguration('odom_topic_name'),
                 'is_bunker_mini': launch.substitutions.LaunchConfiguration('is_bunker_mini'),
                 'publish_tf': launch.substitutions.LaunchConfiguration('publish_tf'),
+                'safe_mode': launch.substitutions.LaunchConfiguration('safe_mode'),
                 'control_rate': launch.substitutions.LaunchConfiguration('control_rate'),
         }])
 
@@ -52,6 +55,7 @@ def generate_launch_description():
         odom_topic_arg,
         is_bunker_mini_arg,
         publish_tf_arg,
+        safe_mode_arg,
         control_rate_arg,
         bunker_base_node
     ])

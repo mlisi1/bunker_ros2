@@ -3,7 +3,7 @@
  *
  * Created on: 3 2, 2022 16:41
  * Description: Bunker state -> ROS (/bunker_status, /bunker_rc_state, odometry, optional TF),
- *              /cmd_vel -> Bunker.
+ *              /cmd_vel -> Bunker (gated by the RC link in safe mode).
  *
  * Copyright (c) 2022 tx
  */
@@ -51,6 +51,12 @@ class BunkerMessenger {
   void SetOdometryTopicName(std::string name) { odom_topic_name_ = name; }
   void SetPublishTf(bool publish_tf) { publish_tf_ = publish_tf; }
   void SetOdomCovariance(const OdomCovariance &cov) { cov_ = cov; }
+  // Safe mode: /cmd_vel reaches the base only while the RC transmitter is connected. Without it the base
+  // accepts CAN commands with the RC off; with the RC on, its SWB switch decides who drives.
+  void SetSafeMode(bool safe_mode) {
+    safe_mode_ = safe_mode;
+    commands_enabled_ = !safe_mode;
+  }
 
   void SetupSubscription() {
     odom_pub_ =
@@ -85,6 +91,21 @@ class BunkerMessenger {
     status_msg.control_mode = state.system_state.control_mode;
     status_msg.error_code = state.system_state.error_code;
     status_msg.battery_voltage = state.system_state.battery_voltage;
+
+    UpdateCommandGate(state);
+    status_msg.safe_mode = safe_mode_;
+    status_msg.rc_connected = rc_connected_;
+    status_msg.commands_enabled = commands_enabled_;
+
+    // per-track odometers: the base reports mm
+    status_msg.left_odometer = state.odometry.left_wheel / 1000.0;
+    status_msg.right_odometer = state.odometry.right_wheel / 1000.0;
+
+    status_msg.light_cmd_ctrl_enabled = state.light_state.enable_cmd_ctrl;
+    status_msg.front_light_mode = state.light_state.front_light.mode;
+    status_msg.front_light_custom = state.light_state.front_light.custom_value;
+    status_msg.rear_light_mode = state.light_state.rear_light.mode;
+    status_msg.rear_light_custom = state.light_state.rear_light.custom_value;
 
     // The SDK fills the slots with the drivers that have reported, in motor_id order
     // (Bunker Pro: motor_id 1 and 2); motor_id tells which driver a slot holds.
@@ -149,6 +170,14 @@ class BunkerMessenger {
   bool publish_tf_ = false;
   OdomCovariance cov_;
 
+  // command gate
+  bool safe_mode_ = false;
+  bool rc_connected_ = false;
+  bool commands_enabled_ = true;
+  bool gate_logged_ = false;
+  // a system (5 Hz) or RC (50 Hz) frame older than this counts as lost: then the RC is not connected
+  static constexpr double kFrameTimeoutS = 0.5;
+
   rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr odom_pub_;
   rclcpp::Publisher<bunker_msgs::msg::BunkerStatus>::SharedPtr status_pub_;
   rclcpp::Publisher<bunker_msgs::msg::BunkerRCState>::SharedPtr rc_pub_;
@@ -171,7 +200,39 @@ class BunkerMessenger {
     return now - rclcpp::Duration(age);
   }
 
+  static bool Fresh(const SdkTimePoint &tp) {
+    return tp != SdkTimePoint{} &&
+           std::chrono::duration<double>(SdkClock::now() - tp).count() < kFrameTimeoutS;
+  }
+
+  // rc_connected_: system and RC frames fresh and the base doesn't report RC signal loss.
+  // commands_enabled_: always outside safe mode; in safe mode only with the RC connected. On the switch to
+  // blocked a zero command is sent once, so a base that was moving on /cmd_vel stops.
+  template <typename StateT>
+  void UpdateCommandGate(const StateT &state) {
+    rc_connected_ = Fresh(state.system_state_stamp) && Fresh(state.rc_state_stamp) &&
+                    !(state.system_state.error_code & SYSTEM_ERROR_RC_SIGNAL_LOSS_MASK);
+    const bool enabled = !safe_mode_ || rc_connected_;
+    if (enabled == commands_enabled_ && gate_logged_) return;
+    if (!enabled && commands_enabled_) bunker_->SetMotionCommand(0.0, 0.0);
+    commands_enabled_ = enabled;
+    gate_logged_ = true;
+    if (!safe_mode_) {
+      RCLCPP_INFO(node_->get_logger(), "Safe mode off: /cmd_vel always forwarded to the base");
+    } else if (enabled) {
+      RCLCPP_INFO(node_->get_logger(), "Safe mode: RC connected, /cmd_vel enabled");
+    } else {
+      RCLCPP_WARN(node_->get_logger(), "Safe mode: RC not connected, /cmd_vel blocked");
+    }
+  }
+
   void TwistCmdCallback(const geometry_msgs::msg::Twist::SharedPtr msg) {
+    UpdateCommandGate(bunker_->GetRobotState());
+    if (!commands_enabled_) {
+      RCLCPP_WARN_THROTTLE(node_->get_logger(), *node_->get_clock(), 5000,
+                           "Safe mode: /cmd_vel ignored, the RC is not connected");
+      return;
+    }
     bunker_->SetMotionCommand(msg->linear.x, msg->angular.z);
   }
 

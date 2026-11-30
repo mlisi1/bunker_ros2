@@ -32,6 +32,7 @@ class BunkerBaseRos : public rclcpp::Node {
   std::string base_frame_;
   std::string odom_topic_name_;
   bool publish_tf_ = false;
+  bool safe_mode_ = false;
   bool is_bunker_mini_ = false;
   int control_rate_ = 50;
   OdomCovariance odom_cov_;

@@ -23,6 +23,8 @@ BunkerBaseRos::BunkerBaseRos(std::string node_name) : rclcpp::Node(node_name) {
   // odom_frame -> base_frame TF from the track odometry. Off by default: on a robot with a
   // localization stack (EKF) that frame pair is owned by the EKF.
   this->declare_parameter("publish_tf", false);
+  // forward /cmd_vel only while the RC transmitter is connected (see BunkerMessenger::SetSafeMode)
+  this->declare_parameter("safe_mode", false);
 
   this->declare_parameter("is_bunker_mini", false);
   this->declare_parameter("control_rate", 50);   // publish rate [Hz]
@@ -42,6 +44,7 @@ void BunkerBaseRos::LoadParameters() {
   base_frame_ = this->get_parameter("base_frame").as_string();
   odom_topic_name_ = this->get_parameter("odom_topic_name").as_string();
   publish_tf_ = this->get_parameter("publish_tf").as_bool();
+  safe_mode_ = this->get_parameter("safe_mode").as_bool();
   is_bunker_mini_ = this->get_parameter("is_bunker_mini").as_bool();
   control_rate_ = this->get_parameter("control_rate").as_int();
   odom_cov_.linear_vel_var = this->get_parameter("odom_cov.linear_vel_var").as_double();
@@ -55,9 +58,10 @@ void BunkerBaseRos::LoadParameters() {
   }
 
   RCLCPP_INFO(get_logger(),
-              "port %s, odom %s -> %s on '%s', publish_tf %s, %d Hz, bunker mini %s",
+              "port %s, odom %s -> %s on '%s', publish_tf %s, safe_mode %s, %d Hz, bunker mini %s",
               port_name_.c_str(), odom_frame_.c_str(), base_frame_.c_str(),
-              odom_topic_name_.c_str(), publish_tf_ ? "true" : "false", control_rate_,
+              odom_topic_name_.c_str(), publish_tf_ ? "true" : "false",
+              safe_mode_ ? "true" : "false", control_rate_,
               is_bunker_mini_ ? "true" : "false");
 }
 
@@ -97,6 +101,7 @@ bool BunkerBaseRos::Initialize() {
   messenger_->SetOdometryTopicName(odom_topic_name_);
   messenger_->SetPublishTf(publish_tf_);
   messenger_->SetOdomCovariance(odom_cov_);
+  messenger_->SetSafeMode(safe_mode_);
   messenger_->SetupSubscription();
 
   timer_ = this->create_wall_timer(
