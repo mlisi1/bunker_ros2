@@ -51,7 +51,9 @@ BunkerActuatorState[2] actuator_states
 float64 left_odometer
 float64 right_odometer
 
-# lights (CAN 0x231)
+# lights (CAN 0x231). The Bunker Pro's controller sends this frame (AgileX's generic firmware: Scout/Tracer have
+# lights) but the Bunker Pro has NO lights: the values are meaningless there (seen: mode 2 = breath, custom changing).
+# Mode 0 off, 1 on, 2 breath, 3 custom (custom = brightness 0-100, defined for mode 3 only). Read-only here.
 bool light_cmd_ctrl_enabled
 uint8 front_light_mode
 uint8 front_light_custom

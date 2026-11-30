@@ -20,7 +20,7 @@ Changes from upstream `jazzy`:
   `odom_cov.angular_vel_var`, `odom_cov.pos_drift_per_m`, `odom_cov.yaw_drift_per_rad`), stamped with the CAN frame's
   arrival time, integrated once per motion frame.
 - `/bunker_rc_state` (`bunker_msgs/BunkerRCState`, now with a header): RC switches, sticks, knob `var_a`.
-- `/bunker_status` also carries the per-track odometers (CAN 0x311, metres since power-on), the light state (0x231),
+- `/bunker_status` also carries the per-track odometers (CAN 0x311, metres since power-on), the light state (0x231: sent by the controller, but the Bunker Pro has no lights),
   the `control_mode`/`error_code` constants, and the command gate (`safe_mode`, `rc_confirmed`, `commands_enabled`, `command_gate`).
 - `safe_mode` (default false): `/cmd_vel` reaches the base only once the RC transmitter has proven to be live. The
   Bunker Pro doesn't report the RC link on CAN: with the transmitter off it still sends an RC frame (switches up,
